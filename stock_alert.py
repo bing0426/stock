@@ -23,9 +23,10 @@ SENDER_EMAIL = "2297065720@qq.com"
 SENDER_PASS = "tkcsrudvtyvmdhgi"  # 建议改成环境变量
 RECEIVER_EMAIL = "2297065720@qq.com"
 
-WATCHLIST_CSV = "/workspaces/stock/baostock_ygq_close_ma120.csv"  # 给定股票列表：SECID,NAME
-SOURCE_LIST_CSV = "/workspaces/stock/gzw_converted.csv"  # 你原始央国企名单（SECID,NAME）
+WATCHLIST_CSV = "/home/leichen/stock/stock/baostock_ygq_close_ma120.csv"  # 给定股票列表：SECID,NAME
+SOURCE_LIST_CSV = "/home/leichen/stock/stock/gzw_converted.csv"  # 你原始央国企名单（SECID,NAME）
 ALERT_RATIO = 0.85  # 实时价 < ALERT_RATIO * MA120 才提醒
+MIN_MARKET_CAP_YI = 100  # 总市值低于该值（亿）则不加入邮件提醒
 # ==========================
 
 from requests.adapters import HTTPAdapter
@@ -123,6 +124,28 @@ def get_price_realtime_em(secid: str) -> float:
 
     # 常见：f43 为价格*100 的整数
     return float(data["f43"]) / 100.0
+
+
+def get_market_cap_em(secid: str) -> float:
+    """
+    东方财富单股总市值（元）：
+    https://push2.eastmoney.com/api/qt/stock/get?secid=1.600581&fields=f116
+    返回 total_market_cap (元)
+    """
+    url = "https://push2.eastmoney.com/api/qt/stock/get"
+    params = {"secid": secid, "fields": "f116"}
+
+    r = _SESSION.get(url, params=params, timeout=(3, 10), allow_redirects=True)
+    r.raise_for_status()
+    payload = r.json()
+    data = payload.get("data") or {}
+    if "f116" not in data or data["f116"] is None:
+        raise RuntimeError(f"东财总市值缺失 f116: {str(payload)[:200]}")
+
+    cap = float(data["f116"])
+    if cap <= 0:
+        raise RuntimeError(f"东财总市值无效: f116={cap}, payload={str(payload)[:200]}")
+    return cap
 
 
 def get_price_realtime_sina(secid: str) -> float:
@@ -305,8 +328,15 @@ def check_and_collect_alerts(list_csv: str) -> list[str]:
             price = get_price()
             threshold = ALERT_RATIO * ma120
             if price < threshold:
+                market_cap_yuan = get_market_cap_em(SECID)
+                market_cap_yi = market_cap_yuan / 1e8
+                if market_cap_yi < MIN_MARKET_CAP_YI:
+                    print(
+                        f"[监控过滤] {STOCK_NAME}({SECID}) 总市值 {market_cap_yi:.2f} 亿，低于 {MIN_MARKET_CAP_YI} 亿，跳过邮件"
+                    )
+                    continue
                 alerts.append(
-                    f"{STOCK_NAME}({SECID}) 实时价 {price:.4f} 元，CSV-MA120 {ma120:.4f}，低于 {ALERT_RATIO:.0%}*MA120={threshold:.4f}"
+                    f"{STOCK_NAME}({SECID}) 实时价 {price:.4f} 元，CSV-MA120 {ma120:.4f}，低于 {ALERT_RATIO:.0%}*MA120={threshold:.4f}，总市值 {market_cap_yi:.2f} 亿"
                 )
         except Exception as e:
             print(f"[监控跳过] {STOCK_NAME}({SECID})：{e}")
@@ -348,5 +378,4 @@ while True:
     except Exception as e:
         print("发生错误:", e)
         time.sleep(600)
-
 

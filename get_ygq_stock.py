@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import baostock as bs
 
-INPUT_CSV = "/workspaces/stock/gzw_converted.csv"   # 你的名单：secid,name（无表头）
-OUT_CSV = "/workspaces/stock/baostock_ygq_close_ma120.csv"
+INPUT_CSV = "/home/leichen/stock/stock/gzw_converted.csv"   # 你的名单：secid,name（无表头）
+OUT_CSV = "/home/leichen/stock/stock/baostock_ygq_close_ma120.csv"
 
 # 为了算MA120，至少需要 120 根日K；多拉一点避免停牌/缺失
 LOOKBACK_DAYS = 260  # 拉近约一年交易日的数据（含缺口缓冲）
